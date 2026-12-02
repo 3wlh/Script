@@ -24,6 +24,7 @@ const DIRECT_DOMAINS = [
   "trae.cn",
   "cnb.cool",
   "deepseek.com",
+  "bigmodel.cn",
 ];
 
 // 不走代理的端口
@@ -61,7 +62,7 @@ function uniq(arr) {
 // ======================= 子函数 =======================
 /**
  * 第一步：过滤已有分组，只保留命中 KEEP_KEYWORDS 的节点；
- *        再新建 AUTO_GROUPS 中定义的自动选择组，并插入"节点选择"最前。
+ * 再新建 AUTO_GROUPS 中定义的自动选择组，并插入"节点选择"最前。
  */
 function addAutoSelectGroups(config) {
   config["proxy-groups"] ??= [];
