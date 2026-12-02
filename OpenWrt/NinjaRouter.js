@@ -1,110 +1,161 @@
-function main(config) {
-  // ################ 新增：节点自动选择组 ################
+// ======================= 配置常量 =======================
+const AUTO_GROUPS = [
+  { name: "🤖 自动选择(香港)", keywords: ["香港", "hk"] },
+  // { name: "🤖 自动选择(台湾)", keywords: ["台湾", "tw"] },
+];
+
+// 过滤已有分组时，节点名需命中以下关键词才保留
+const KEEP_KEYWORDS = ["香港", "hk", "台湾", "tw", "v3"];
+
+// 不参与过滤的组
+const SKIP_GROUPS = ["GLOBAL"];
+
+// 不走代理的设备（来源 IP）
+const BYPASS_DEVICES = [
+  "10.10.10.100/32",
+];
+
+// 不走代理的直连域名
+const DIRECT_DOMAINS = [
+  "19970101.xyz",
+  "snssdk.com",
+  "muguacloud.ninja",
+  "appstorrent.ru",
+  "trae.cn",
+  "cnb.cool",
+  "deepseek.com",
+];
+
+// 不走代理的端口
+const DIRECT_PORTS = ["65010"];
+
+// 内置直连域名（腾讯/CF 等固定列表）
+const BUILTIN_DIRECT = [
+  "cloudflare.com",
+  "qq.com", "tencentgames.com", "tencentyun.com", "myqcloud.com",
+  "qcloud.com", "tencent-cloud.net", "gtimg.com", "idqqimg.com",
+  "qpic.cn", "wegame.com", "sngsdk.com", "tcdnos.com",
+];
+
+// DNS 需返回真实 IP 的域名（直接列表，会与 DIRECT_DOMAINS 合并去重）
+const REAL_IP_DOMAINS = [
+  "qq.com", "tencentgames.com", "myqcloud.com",
+  "gtimg.com", "tencentyun.com", "qcloud.com",
+  "pool.ntp.org", "ntp.org.cn", "ntp.*.com",
+];
+
+// ======================= 工具函数 =======================
+/** 名称匹配：keywords 传空则用 KEEP_KEYWORDS */
+function matchNode(name, keywords) {
+  if (typeof name !== "string") return false;
+  const list = keywords && keywords.length ? keywords : KEEP_KEYWORDS;
+  const lower = name.toLowerCase();
+  return list.some(k => lower.includes(k.toLowerCase()));
+}
+
+/** 数组去重 */
+function uniq(arr) {
+  return [...new Set(arr)];
+}
+
+// ======================= 子函数 =======================
+/**
+ * 第一步：过滤已有分组，只保留命中 KEEP_KEYWORDS 的节点；
+ *        再新建 AUTO_GROUPS 中定义的自动选择组，并插入"节点选择"最前。
+ */
+function addAutoSelectGroups(config) {
   config["proxy-groups"] ??= [];
   config.proxies ??= [];
 
-  const myGroup = "🤖 自动选择(香港)";
-  // 名称中只要出现以下任一关键词（不区分大小写）
-  const KEYWORDS = ["香港", "hk"];
-  const matchNode = (name) => {
-    if (typeof name !== "string") return false;
-    const lower = name.toLowerCase();
-    return KEYWORDS.some((k) => lower.includes(k.toLowerCase()));
-  };
+  const nodeNames = new Set(
+    config.proxies
+      .filter(p => p && typeof p.name === "string")
+      .map(p => p.name)
+  );
 
-  // 自动查找所有包含香港关键词的节点
-  const selectedNodes = config.proxies
-    .filter((p) => p && typeof p.name === "string" && matchNode(p.name))
-    .map((p) => p.name);
+  // 1. 过滤已有分组
+  for (const g of config["proxy-groups"]) {
+    if (!g || !Array.isArray(g.proxies)) continue;
+    if (SKIP_GROUPS.includes(g.name)) continue;
 
-  // 如果还没有这个组，就创建一个
-  if (!config["proxy-groups"].some((g) => g.name === myGroup)) {
-    config["proxy-groups"].push({
-      name: myGroup,
-      type: "url-test",
-      url: "http://www.gstatic.com/generate_204",
-      interval: 600,
-      tolerance: 150,
-      proxies: selectedNodes.length ? selectedNodes : ["DIRECT"],
+    g.proxies = g.proxies.filter(item => {
+      // 非节点引用（组名 / DIRECT / REJECT / PASS）保留
+      if (!nodeNames.has(item)) return true;
+      return matchNode(item);
     });
+
+    if (g.proxies.length === 0) g.proxies = ["DIRECT"];
   }
 
-  // 把它插入「节点选择」组的最前面
-  const target = config["proxy-groups"].find((g) => g.name.includes("节点选择"));
-  if (target) {
-    target.proxies ??= [];
-    if (!target.proxies.includes(myGroup)) {
-      target.proxies.unshift(myGroup);
+  // 2. 新建自动选择组
+  const target = config["proxy-groups"].find(g => g.name.includes("节点选择"));
+  if (target) target.proxies ??= [];
+
+  for (const g of AUTO_GROUPS) {
+    const selectedNodes = config.proxies
+      .filter(p => p && typeof p.name === "string" && matchNode(p.name, g.keywords))
+      .map(p => p.name);
+
+    if (!config["proxy-groups"].some(x => x.name === g.name)) {
+      config["proxy-groups"].push({
+        name: g.name,
+        type: "url-test",
+        url: "http://www.gstatic.com/generate_204", // 注意：无空格
+        interval: 600,
+        tolerance: 150,
+        proxies: selectedNodes.length ? selectedNodes : ["DIRECT"],
+      });
+    }
+
+    if (target && !target.proxies.includes(g.name)) {
+      target.proxies.unshift(g.name);
     }
   }
-  // ################ 新增结束 ################
+}
 
-  // 自定义：直连 + 指定局域网设备不走代理
-  // 不走代理的设备（来源 IP）
-  const bypassDevices = [
-    // 这台设备的所有流量直连
-    "10.10.10.100/32",
-  ];
-
-  // 不走代理的直连域名
-  const myDirectDomains = [
-    // "example.com",
-    "19970101.xyz",
-    "snssdk.com",
-    "muguacloud.ninja",
-    "appstorrent.ru",
-    "trae.cn",
-    "cnb.cool",
-    "deepseek.com",
-  ];
-
-  // 不走代理的设备直连端口
-  const myDirectPorts = ["65010"];
-
-  // ################ 生成规则 ################
-  // IP 规则
-  const sourceRules = bypassDevices.map((ip) => `SRC-IP-CIDR,${ip},DIRECT`);
-
-  // 端口规则
-  const portRules = myDirectPorts.map((p) => `DST-PORT,${p},DIRECT`);
-
-  // 直连规则
+/**
+ * 第二步：向 config.rules 顶部插入直连规则。
+ * 顺序：来源 IP > 直连域名 > 直连端口 > 原规则
+ */
+function addDirectRules(config) {
+  const sourceRules = BYPASS_DEVICES.map(ip => `SRC-IP-CIDR,${ip},DIRECT`);
+  const portRules   = DIRECT_PORTS.map(p => `DST-PORT,${p},DIRECT`);
   const directRules = [
-    ...myDirectDomains.map((d) => `DOMAIN-SUFFIX,${d},DIRECT`),
-    // Cloudflare
-    "DOMAIN-SUFFIX,cloudflare.com,DIRECT",
-    // 腾讯服务
-    "DOMAIN-SUFFIX,qq.com,DIRECT",
-    "DOMAIN-SUFFIX,tencentgames.com,DIRECT",
-    "DOMAIN-SUFFIX,tencentyun.com,DIRECT",
-    "DOMAIN-SUFFIX,myqcloud.com,DIRECT",
-    "DOMAIN-SUFFIX,qcloud.com,DIRECT",
-    "DOMAIN-SUFFIX,tencent-cloud.net,DIRECT",
-    "DOMAIN-SUFFIX,gtimg.com,DIRECT",
-    "DOMAIN-SUFFIX,idqqimg.com,DIRECT",
-    "DOMAIN-SUFFIX,qpic.cn,DIRECT",
-    "DOMAIN-SUFFIX,wegame.com,DIRECT",
-    "DOMAIN-SUFFIX,sngsdk.com,DIRECT",
-    "DOMAIN-SUFFIX,tcdnos.com,DIRECT",
-    // 所有中国 IP 直连
+    ...DIRECT_DOMAINS.map(d => `DOMAIN-SUFFIX,${d},DIRECT`),
+    ...BUILTIN_DIRECT.map(d => `DOMAIN-SUFFIX,${d},DIRECT`),
     "GEOIP,CN,DIRECT,no-resolve",
   ];
 
   if (!Array.isArray(config.rules)) config.rules = [];
 
-  // 来源 IP 规则放在最前面（优先级最高），再接域名直连规则，最后是订阅原规则
-  config.rules = sourceRules.concat(directRules, portRules, config.rules);
+  // 去掉旧规则里可能存在的重复（防止脚本重复运行堆叠）
+  const injected = uniq([...sourceRules, ...directRules, ...portRules]);
+  const existing = config.rules.filter(r => !injected.includes(r));
 
-  // ################ DNS 返回真实 IP ################
-  if (config.dns && Array.isArray(config.dns["fake-ip-filter"])) {
-    const realIp = [
-      "+.qq.com", "+.tencentgames.com", "+.myqcloud.com",
-      "+.gtimg.com", "+.tencentyun.com", "+.qcloud.com",
-      "+.pool.ntp.org", "+.ntp.org.cn", "ntp.*.com","1.ntp.*.com",
-      ...myDirectDomains.map(d => `+.${d}`),
-    ];
-    config.dns["fake-ip-filter"] = config.dns["fake-ip-filter"].concat(realIp);
-  }
+  config.rules = [...injected, ...existing];
+}
 
+/**
+ * 第三步：把直连域名加入 fake-ip-filter，确保 DNS 返回真实 IP。
+ */
+function updateFakeIpFilter(config) {
+  if (!config.dns || !Array.isArray(config.dns["fake-ip-filter"])) return;
+
+  const extra = [
+    ...REAL_IP_DOMAINS.map(d => `+.${d}`),
+    ...DIRECT_DOMAINS.map(d => `+.${d}`),
+  ];
+
+  config.dns["fake-ip-filter"] = uniq([
+    ...config.dns["fake-ip-filter"],
+    ...extra,
+  ]);
+}
+
+// ======================= 主函数 =======================
+function main(config) {
+  addAutoSelectGroups(config);
+  addDirectRules(config);
+  updateFakeIpFilter(config);
   return config;
 }
