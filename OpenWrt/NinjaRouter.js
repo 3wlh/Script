@@ -42,7 +42,7 @@ const BUILTIN_DIRECT = [
 const REAL_IP_DOMAINS = [
   "qq.com", "tencentgames.com", "myqcloud.com",
   "gtimg.com", "tencentyun.com", "qcloud.com",
-  "pool.ntp.org", "ntp.org.cn", "ntp.*.com",
+  "pool.ntp.org", "ntp.org.cn",
 ];
 
 // ======================= 工具函数 =======================
@@ -147,6 +147,8 @@ function updateFakeIpFilter(config) {
     ...DIRECT_DOMAINS.map(d => `+.${d}`),
   ];
 
+  extra.push("ntp.*.com", "1.ntp.*.com");
+  
   config.dns["fake-ip-filter"] = uniq([
     ...config.dns["fake-ip-filter"],
     ...extra,
