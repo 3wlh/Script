@@ -19,6 +19,7 @@ const BYPASS_DEVICES = [
 const DIRECT_DOMAINS = [
   "19970101.xyz",
   "snssdk.com",
+  "cloudflare.com",
   "muguacloud.ninja",
   "appstorrent.ru",
   "trae.cn",
@@ -42,7 +43,7 @@ const BUILTIN_DIRECT = [
 const REAL_IP_DOMAINS = [
   "qq.com", "tencentgames.com", "myqcloud.com",
   "gtimg.com", "tencentyun.com", "qcloud.com",
-  "pool.ntp.org", "ntp.org.cn",
+  "pool.ntp.org", "ntp.org.cn", "time.windows.com", "s1c.time.edu.cn",
 ];
 
 // ======================= 工具函数 =======================
@@ -146,9 +147,9 @@ function updateFakeIpFilter(config) {
     ...REAL_IP_DOMAINS.map(d => `+.${d}`),
     ...DIRECT_DOMAINS.map(d => `+.${d}`),
   ];
-
-  extra.push("ntp.*.com", "1.ntp.*.com");
   
+   extra.push("ntp.*.com", "1.ntp.*.com");
+
   config.dns["fake-ip-filter"] = uniq([
     ...config.dns["fake-ip-filter"],
     ...extra,
